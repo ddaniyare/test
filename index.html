@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Табель посещаемости</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --bg: #0d0f14; --surface: #161a23; --surface2: #1e2430; --border: #2a3040;
+    --accent: #4f8ef7; --accent2: #38d9a9; --danger: #f7614f;
+    --text: #e8eaf0; --text2: #8892a4; --text3: #4a5568;
+    --mono: 'JetBrains Mono', monospace; --sans: 'Onest', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+  .screen { display: none; flex-direction: column; min-height: 100vh; }
+  .screen.active { display: flex; }
+
+  /* LOGIN */
+  #screen-login { align-items: center; justify-content: center; background: radial-gradient(ellipse at 30% 20%, #1a2a4a 0%, var(--bg) 60%); }
+  .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 48px 40px; width: 100%; max-width: 400px; box-shadow: 0 32px 80px rgba(0,0,0,0.5); }
+  .login-logo { width: 48px; height: 48px; background: var(--accent); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 28px; }
+  .login-card h1 { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+  .login-card p { color: var(--text2); font-size: 14px; margin-bottom: 32px; }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 12px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+  .field input, .field select { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; color: var(--text); font-family: var(--mono); font-size: 14px; outline: none; transition: border-color 0.2s; }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 24px; border-radius: 10px; border: none; font-family: var(--sans); font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; width: 100%; }
+  .btn-primary:hover:not(:disabled) { background: #3a7ae8; transform: translateY(-1px); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: var(--border); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-danger:hover { background: #e54e3c; }
+  .btn-success { background: var(--accent2); color: #111; }
+  .btn-success:hover { background: #2bc99a; }
+  .btn-warn { background: #f7b94f; color: #111; }
+  .btn-warn:hover { background: #e5a83e; }
+  .btn-sm { padding: 7px 14px; font-size: 13px; }
+
+  .error-msg { color: var(--danger); font-size: 13px; margin-top: 12px; text-align: center; }
+
+  /* TOPBAR */
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .topbar-logo { width: 36px; height: 36px; background: var(--accent); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .topbar-name { font-size: 16px; font-weight: 600; }
+  .topbar-subtitle { font-size: 12px; color: var(--text2); margin-top: 1px; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+  .badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .badge-admin { background: rgba(79,142,247,0.15); color: var(--accent); }
+  .badge-user { background: rgba(56,217,169,0.15); color: var(--accent2); }
+
+  /* TABS */
+  .tabs { display: flex; padding: 0 24px; border-bottom: 1px solid var(--border); background: var(--surface); gap: 4px; }
+  .tab { padding: 14px 18px; font-size: 14px; font-weight: 500; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* CONTENT */
+  .content { flex: 1; padding: 28px 24px; }
+  .panel-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 24px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+  .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+  .card h3 .icon { width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .icon-blue { background: rgba(79,142,247,0.15); }
+  .icon-green { background: rgba(56,217,169,0.15); }
+  .icon-warn { background: rgba(247,185,79,0.15); }
+
+  /* TABLE */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); border-bottom: 1px solid var(--border); }
+  td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text2); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .td-name { color: var(--text); font-weight: 500; }
+  .td-mono { font-family: var(--mono); font-size: 13px; color: var(--accent); }
+  .td-time { font-family: var(--mono); font-size: 13px; color: var(--accent2); }
+  .td-date { font-family: var(--mono); font-size: 13px; }
+
+  /* STATS */
+  .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+  .stat-card .stat-val { font-size: 28px; font-weight: 700; font-family: var(--mono); color: var(--accent); }
+  .stat-card .stat-label { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+  /* FILTERS */
+  .filters { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; align-items: center; }
+  .filters input, .filters select { background: var(--surface2); border: 1px solid var(--border); border-radius: 9px; padding: 9px 14px; color: var(--text); font-family: var(--sans); font-size: 13px; outline: none; }
+  .filters input:focus, .filters select:focus { border-color: var(--accent); }
+
+  /* QR PANEL */
+  .qr-layout { display: grid; grid-template-columns: auto 1fr; gap: 32px; align-items: start; }
+  .qr-box { background: #fff; border-radius: 16px; padding: 20px; display: inline-flex; align-items: center; justify-content: center; }
+  .qr-info { display: flex; flex-direction: column; gap: 16px; }
+  .qr-token-display { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; font-family: var(--mono); font-size: 11px; color: var(--text2); word-break: break-all; line-height: 1.5; }
+  .qr-warn { background: rgba(247,185,79,0.08); border: 1px solid rgba(247,185,79,0.2); border-radius: 10px; padding: 14px 16px; font-size: 13px; color: #f7b94f; line-height: 1.6; }
+  .qr-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* SCANNER */
+  #screen-user { background: var(--bg); }
+  .user-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
+  .scanner-area { width: 100%; max-width: 420px; }
+  .scanner-title { text-align: center; margin-bottom: 28px; }
+  .scanner-title h2 { font-size: 20px; font-weight: 600; }
+  .scanner-title p { color: var(--text2); font-size: 14px; margin-top: 6px; }
+  .video-container { position: relative; border-radius: 20px; overflow: hidden; border: 2px solid var(--border); background: #000; aspect-ratio: 1; }
+  #qr-video { width: 100%; display: block; object-fit: cover; }
+  .scanner-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .scanner-frame { width: 60%; aspect-ratio: 1; border: 2px solid var(--accent); border-radius: 12px; box-shadow: 0 0 0 1000px rgba(0,0,0,0.4); animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse {
+    0%,100% { border-color: var(--accent); box-shadow: 0 0 0 1000px rgba(0,0,0,0.4), 0 0 20px rgba(79,142,247,0.3); }
+    50% { border-color: var(--accent2); box-shadow: 0 0 0 1000px rgba(0,0,0,0.4), 0 0 20px rgba(56,217,169,0.4); }
+  }
+  .scanner-status { margin-top: 20px; text-align: center; padding: 16px 20px; border-radius: 12px; font-size: 14px; font-weight: 500; transition: all 0.3s; }
+  .status-scanning { background: rgba(79,142,247,0.1); color: var(--accent); border: 1px solid rgba(79,142,247,0.2); }
+  .status-success { background: rgba(56,217,169,0.1); color: var(--accent2); border: 1px solid rgba(56,217,169,0.2); }
+  .status-error { background: rgba(247,97,79,0.1); color: var(--danger); border: 1px solid rgba(247,97,79,0.2); }
+  .status-warn { background: rgba(247,185,79,0.1); color: #f7b94f; border: 1px solid rgba(247,185,79,0.2); }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  .hint { font-size: 12px; color: var(--text3); margin-top: 10px; text-align: center; }
+  .hidden { display: none !important; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty-state { text-align: center; padding: 48px 24px; color: var(--text3); font-size: 14px; }
+  .empty-state .empty-icon { font-size: 40px; margin-bottom: 12px; }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); display: inline-block; margin-right: 6px; }
+  .conn-dot.offline { background: var(--danger); }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="screen-login" class="screen active">
+  <div class="login-card">
+    <div class="login-logo">🏫</div>
+    <h1>Табель посещаемости</h1>
+    <p>Войдите в систему для продолжения</p>
+    <div class="field"><label>Логин</label><input type="text" id="login-iin" placeholder="admin или ИИН сотрудника"></div>
+    <div class="field"><label>Пароль</label><input type="password" id="login-pass" placeholder="••••••••••"></div>
+    <button class="btn btn-primary" id="login-btn" onclick="doLogin()">Войти</button>
+    <div class="error-msg hidden" id="login-error"></div>
+  </div>
+</div>
+
+<!-- ADMIN -->
+<div id="screen-admin" class="screen">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">🏫</div>
+      <div>
+        <div class="topbar-name" id="admin-name-top"></div>
+        <div class="topbar-subtitle">Панель администратора</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span><span class="conn-dot" id="conn-dot"></span><span id="conn-label" style="font-size:12px;color:var(--text2)">онлайн</span></span>
+      <span class="badge badge-admin">Админ</span>
+      <button class="btn btn-secondary btn-sm" onclick="doLogout()">Выйти</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('employees')">👥 Сотрудники</div>
+    <div class="tab" onclick="switchTab('log')">📋 Журнал</div>
+    <div class="tab" onclick="switchTab('qr')">📱 QR-код</div>
+    <div class="tab" onclick="switchTab('export')">📊 Экспорт</div>
+  </div>
+
+  <div class="content">
+
+    <!-- EMPLOYEES -->
+    <div id="tab-employees" class="tab-content">
+      <div class="panel-grid">
+        <div>
+          <div class="card">
+            <h3><span class="icon icon-blue">➕</span>Добавить сотрудника</h3>
+            <div class="field"><label>ИИН (12 цифр)</label><input type="text" id="emp-iin" placeholder="000000000000" maxlength="12"></div>
+            <div class="field"><label>ФИО</label><input type="text" id="emp-fio" placeholder="Иванов Иван Иванович"></div>
+            <div class="field"><label>Должность</label><input type="text" id="emp-role" placeholder="Преподаватель"></div>
+            <button class="btn btn-primary" id="add-emp-btn" onclick="addEmployee()">Добавить</button>
+            <div class="error-msg hidden" id="emp-error"></div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <h3><span class="icon icon-green">ℹ️</span>Пароль сотрудника</h3>
+            <p style="font-size:13px;color:var(--text2);line-height:1.6">Формируется автоматически: последние 6 цифр ИИН + <span style="font-family:var(--mono);color:var(--accent)">abc</span></p>
+            <p style="font-size:13px;color:var(--text2);margin-top:8px;line-height:1.6">После входа сотрудник сканирует единый QR-код организации.</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="icon icon-blue">👥</span>Список сотрудников</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ФИО</th><th>ИИН</th><th>Должность</th><th>Пароль</th><th></th></tr></thead>
+              <tbody id="emp-tbody"></tbody>
+            </table>
+            <div class="empty-state hidden" id="emp-empty"><div class="empty-icon">👤</div>Сотрудников нет. Добавьте первого.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div id="tab-log" class="tab-content hidden">
+      <div class="stats-row">
+        <div class="stat-card"><div class="stat-val" id="stat-today">—</div><div class="stat-label">Сегодня</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-week">—</div><div class="stat-label">За неделю</div></div>
+        <div class="stat-card"><div class="stat-val" id="stat-total">—</div><div class="stat-label">Всего записей</div></div>
+      </div>
+      <div class="card">
+        <h3><span class="icon icon-blue">📋</span>Журнал посещений</h3>
+        <div class="filters">
+          <input type="text" id="filter-name" placeholder="Поиск по ФИО или ИИН" oninput="renderLog()">
+          <input type="date" id="filter-date-from" oninput="renderLog()">
+          <input type="date" id="filter-date-to" oninput="renderLog()">
+          <button class="btn btn-secondary btn-sm" onclick="clearLogFilters()">Сбросить</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ФИО</th><th>ИИН</th><th>Дата</th><th>Время</th></tr></thead>
+            <tbody id="log-tbody"></tbody>
+          </table>
+          <div class="empty-state hidden" id="log-empty"><div class="empty-icon">📋</div>Записей нет</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- QR -->
+    <div id="tab-qr" class="tab-content hidden">
+      <div class="card" style="max-width:680px">
+        <h3><span class="icon icon-green">📱</span>QR-код для сканирования</h3>
+        <div class="qr-layout">
+          <div>
+            <div class="qr-box" id="qr-canvas-wrap">
+              <!-- QR renders here -->
+            </div>
+            <div style="margin-top:12px;display:flex;gap:8px">
+              <button class="btn btn-secondary btn-sm" onclick="printQR()">🖨 Распечатать</button>
+              <button class="btn btn-secondary btn-sm" onclick="downloadQR()">⬇ Скачать</button>
+            </div>
+          </div>
+          <div class="qr-info">
+            <div>
+              <p style="font-size:13px;color:var(--text2);margin-bottom:8px">Текущий токен QR:</p>
+              <div class="qr-token-display" id="qr-token-text">—</div>
+            </div>
+            <div class="qr-warn">
+              ⚠️ При генерации нового QR старый перестаёт работать. Распечатайте и замените листок.
+            </div>
+            <div class="qr-actions">
+              <button class="btn btn-warn" onclick="regenerateQR()">🔄 Сгенерировать новый QR</button>
+            </div>
+            <div>
+              <p style="font-size:13px;color:var(--text2);line-height:1.6">
+                Распечатайте QR и разместите на видном месте (у входа, на доске). Сотрудник входит в приложение под своим ИИН и сканирует этот код — система автоматически фиксирует время прихода.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXPORT -->
+    <div id="tab-export" class="tab-content hidden">
+      <div class="card" style="max-width:500px">
+        <h3><span class="icon icon-green">📊</span>Экспорт в Excel</h3>
+        <div class="field"><label>Период — с</label><input type="date" id="export-from"></div>
+        <div class="field"><label>Период — по</label><input type="date" id="export-to"></div>
+        <div class="field">
+          <label>Сотрудник</label>
+          <select id="export-emp"><option value="">Все сотрудники</option></select>
+        </div>
+        <button class="btn btn-success" onclick="exportExcel()">⬇ Скачать Excel</button>
+        <hr class="divider">
+        <p style="font-size:13px;color:var(--text2)">Файл содержит: ФИО, ИИН, Должность, Дата, Время.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- USER -->
+<div id="screen-user" class="screen">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">🏫</div>
+      <div>
+        <div class="topbar-name" id="user-name-top"></div>
+        <div class="topbar-subtitle" id="user-iin-top"></div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="badge badge-user">Сотрудник</span>
+      <button class="btn btn-secondary btn-sm" onclick="doLogout()">Выйти</button>
+    </div>
+  </div>
+
+  <div class="user-content">
+    <div class="scanner-area">
+      <div class="scanner-title">
+        <h2>Сканирование QR</h2>
+        <p>Наведите камеру на QR-код организации</p>
+      </div>
+      <div class="video-container">
+        <video id="qr-video" autoplay playsinline muted></video>
+        <div class="scanner-overlay"><div class="scanner-frame"></div></div>
+      </div>
+      <div class="scanner-status status-scanning" id="scanner-status">🔍 Ожидание QR-кода...</div>
+      <p class="hint" style="margin-top:14px">После успешного сканирования время прихода будет зафиксировано автоматически</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══ STATE ═══
+let currentUser = null;
+let scannerStream = null;
+let scannerInterval = null;
+let lastScan = 0;
+let allLog = [];
+let allEmployees = [];
+let currentQrToken = null;
+let qrInstance = null;
+
+// ═══ API ═══
+async function api(method, path, body) {
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    return await res.json();
+  } catch (e) {
+    return { ok: false, message: 'Ошибка соединения с сервером' };
+  }
+}
+
+// ═══ AUTH ═══
+async function doLogin() {
+  const login = document.getElementById('login-iin').value.trim();
+  const password = document.getElementById('login-pass').value.trim();
+  const errEl = document.getElementById('login-error');
+  const btn = document.getElementById('login-btn');
+
+  errEl.classList.add('hidden');
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+
+  const res = await api('POST', '/api/login', { login, password });
+
+  btn.innerHTML = 'Войти';
+  btn.disabled = false;
+
+  if (!res.ok) {
+    errEl.textContent = res.message || 'Неверный логин или пароль';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  currentUser = res;
+
+  if (res.role === 'admin') {
+    document.getElementById('admin-name-top').textContent = res.name;
+    showScreen('admin');
+    await initAdmin();
+  } else {
+    document.getElementById('user-name-top').textContent = res.name;
+    document.getElementById('user-iin-top').textContent = res.iin;
+    showScreen('user');
+    startScanner();
+  }
+}
+
+function doLogout() {
+  stopScanner();
+  currentUser = null;
+  allLog = [];
+  allEmployees = [];
+  showScreen('login');
+  document.getElementById('login-iin').value = '';
+  document.getElementById('login-pass').value = '';
+}
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+}
+
+// ═══ ADMIN ═══
+async function initAdmin() {
+  switchTab('employees');
+  await loadEmployees();
+  await loadLog();
+  checkConnection();
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+  const tabs = ['employees', 'log', 'qr', 'export'];
+  document.querySelectorAll('.tab')[tabs.indexOf(name)].classList.add('active');
+  document.getElementById('tab-' + name).classList.remove('hidden');
+  if (name === 'log') { renderLog(); updateStats(); }
+  if (name === 'qr') loadQR();
+  if (name === 'export') populateExportEmp();
+}
+
+async function loadEmployees() {
+  const res = await api('GET', '/api/employees');
+  allEmployees = Array.isArray(res) ? res : [];
+  renderEmployees();
+}
+
+async function loadLog() {
+  const res = await api('GET', '/api/log');
+  allLog = Array.isArray(res) ? res : [];
+  renderLog();
+  updateStats();
+}
+
+async function addEmployee() {
+  const iin = document.getElementById('emp-iin').value.trim();
+  const fio = document.getElementById('emp-fio').value.trim();
+  const role = document.getElementById('emp-role').value.trim();
+  const errEl = document.getElementById('emp-error');
+  const btn = document.getElementById('add-emp-btn');
+
+  errEl.classList.add('hidden');
+  btn.innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+
+  const res = await api('POST', '/api/employees', { iin, name: fio, role });
+
+  btn.innerHTML = 'Добавить';
+  btn.disabled = false;
+
+  if (!res.ok) { errEl.textContent = res.message; errEl.classList.remove('hidden'); return; }
+
+  document.getElementById('emp-iin').value = '';
+  document.getElementById('emp-fio').value = '';
+  document.getElementById('emp-role').value = '';
+  await loadEmployees();
+  populateExportEmp();
+}
+
+async function deleteEmployee(iin, name) {
+  if (!confirm(`Удалить сотрудника "${name}"?`)) return;
+  await api('DELETE', '/api/employees/' + iin);
+  await loadEmployees();
+  populateExportEmp();
+}
+
+function renderEmployees() {
+  const tbody = document.getElementById('emp-tbody');
+  const empty = document.getElementById('emp-empty');
+  tbody.innerHTML = '';
+  if (!allEmployees.length) { empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  allEmployees.forEach(emp => {
+    const pass = emp.iin.slice(-6) + 'abc';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="td-name">${emp.name}</td>
+      <td class="td-mono">${emp.iin}</td>
+      <td style="color:var(--text2)">${emp.role}</td>
+      <td class="td-mono" style="color:var(--text2)">${pass}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="deleteEmployee('${emp.iin}','${emp.name.replace(/'/g,"\\'")}')">Удалить</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderLog() {
+  const tbody = document.getElementById('log-tbody');
+  const empty = document.getElementById('log-empty');
+  const nameFilter = (document.getElementById('filter-name')?.value || '').toLowerCase();
+  const fromFilter = document.getElementById('filter-date-from')?.value || '';
+  const toFilter = document.getElementById('filter-date-to')?.value || '';
+
+  tbody.innerHTML = '';
+  let entries = [...allLog].reverse();
+
+  if (nameFilter) entries = entries.filter(e => e.name.toLowerCase().includes(nameFilter) || e.iin.includes(nameFilter));
+  if (fromFilter) {
+    const [fy,fm,fd] = fromFilter.split('-');
+    const from = new Date(+fy,+fm-1,+fd);
+    entries = entries.filter(e => { const [d,m,y]=e.date.split('.'); return new Date(+y,+m-1,+d)>=from; });
+  }
+  if (toFilter) {
+    const [ty,tm,td] = toFilter.split('-');
+    const to = new Date(+ty,+tm-1,+td);
+    entries = entries.filter(e => { const [d,m,y]=e.date.split('.'); return new Date(+y,+m-1,+d)<=to; });
+  }
+
+  if (!entries.length) { empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  entries.forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="td-name">${e.name}</td><td class="td-mono">${e.iin}</td><td class="td-date">${e.date}</td><td class="td-time">${e.time}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function updateStats() {
+  const now = new Date();
+  const todayStr = fmtDate(now);
+  const weekAgo = new Date(now); weekAgo.setDate(weekAgo.getDate() - 7);
+  document.getElementById('stat-today').textContent = allLog.filter(e => e.date === todayStr).length;
+  document.getElementById('stat-week').textContent = allLog.filter(e => { const [d,m,y]=e.date.split('.'); return new Date(+y,+m-1,+d)>=weekAgo; }).length;
+  document.getElementById('stat-total').textContent = allLog.length;
+}
+
+function clearLogFilters() {
+  document.getElementById('filter-name').value = '';
+  document.getElementById('filter-date-from').value = '';
+  document.getElementById('filter-date-to').value = '';
+  renderLog();
+}
+
+function populateExportEmp() {
+  const sel = document.getElementById('export-emp');
+  const val = sel.value;
+  sel.innerHTML = '<option value="">Все сотрудники</option>';
+  allEmployees.forEach(e => {
+    const opt = document.createElement('option');
+    opt.value = e.iin; opt.textContent = e.name;
+    sel.appendChild(opt);
+  });
+  sel.value = val;
+}
+
+// ═══ QR MANAGEMENT ═══
+async function loadQR() {
+  const res = await api('GET', '/api/qr-token');
+  if (res.token) {
+    currentQrToken = res.token;
+    renderQR(res.token);
+  }
+}
+
+function renderQR(token) {
+  document.getElementById('qr-token-text').textContent = token;
+  const wrap = document.getElementById('qr-canvas-wrap');
+  wrap.innerHTML = '';
+  qrInstance = new QRCode(wrap, {
+    text: token,
+    width: 220,
+    height: 220,
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.H
+  });
+}
+
+async function regenerateQR() {
+  if (!confirm('Сгенерировать новый QR? Старый QR перестанет работать — нужно будет распечатать и заменить.')) return;
+  const res = await api('POST', '/api/qr-token/regenerate');
+  if (res.ok) {
+    currentQrToken = res.token;
+    renderQR(res.token);
+  }
+}
+
+function printQR() {
+  const wrap = document.getElementById('qr-canvas-wrap');
+  const img = wrap.querySelector('img') || wrap.querySelector('canvas');
+  let src = '';
+  if (img && img.tagName === 'IMG') src = img.src;
+  else if (img && img.tagName === 'CANVAS') src = img.toDataURL();
+
+  const win = window.open('', '_blank');
+  win.document.write(`
+    <html><head><title>QR-код</title>
+    <style>body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;gap:16px;}
+    h2{font-size:18px;color:#222;}p{font-size:13px;color:#666;text-align:center;max-width:300px;}</style></head>
+    <body>
+    <h2>QR-код для отметки посещаемости</h2>
+    <img src="${src}" width="260" height="260">
+    <p>Сотрудник сканирует этот код после входа в приложение</p>
+    <script>window.onload=()=>window.print()<\/script>
+    </body></html>
+  `);
+  win.document.close();
+}
+
+function downloadQR() {
+  const wrap = document.getElementById('qr-canvas-wrap');
+  const canvas = wrap.querySelector('canvas');
+  const img = wrap.querySelector('img');
+  let src = '';
+  if (canvas) src = canvas.toDataURL('image/png');
+  else if (img) src = img.src;
+
+  const a = document.createElement('a');
+  a.href = src;
+  a.download = 'qr-посещаемость.png';
+  a.click();
+}
+
+// ═══ EXPORT ═══
+async function exportExcel() {
+  const from = document.getElementById('export-from').value;
+  const to = document.getElementById('export-to').value;
+  const empIin = document.getElementById('export-emp').value;
+
+  let url = '/api/log?';
+  if (from) url += `from=${from}&`;
+  if (to) url += `to=${to}&`;
+  if (empIin) url += `iin=${empIin}`;
+
+  const entries = await api('GET', url);
+  if (!Array.isArray(entries) || !entries.length) { alert('Нет данных для экспорта'); return; }
+
+  const rows = [['ФИО', 'ИИН', 'Должность', 'Дата', 'Время']];
+  entries.forEach(e => {
+    const emp = allEmployees.find(x => x.iin === e.iin);
+    rows.push([e.name, e.iin, emp ? emp.role : '', e.date, e.time]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 35 }, { wch: 14 }, { wch: 20 }, { wch: 12 }, { wch: 8 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Посещаемость');
+  XLSX.writeFile(wb, `посещаемость_${from || 'все'}_${to || 'дата'}.xlsx`);
+}
+
+// ═══ SCANNER (сканирует токен, отправляет scan с ИИН текущего пользователя) ═══
+function startScanner() {
+  const video = document.getElementById('qr-video');
+  setStatus('scanning', '🔍 Ожидание QR-кода...');
+
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    .then(stream => {
+      scannerStream = stream;
+      video.srcObject = stream;
+      video.play();
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      scannerInterval = setInterval(() => {
+        if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        if (code) {
+          const now = Date.now();
+          if (now - lastScan > 4000) {
+            lastScan = now;
+            processQR(code.data.trim());
+          }
+        }
+      }, 200);
+    })
+    .catch(() => {
+      setStatus('error', '📵 Нет доступа к камере. Обратитесь к администратору.');
+    });
+}
+
+function stopScanner() {
+  if (scannerInterval) { clearInterval(scannerInterval); scannerInterval = null; }
+  if (scannerStream) { scannerStream.getTracks().forEach(t => t.stop()); scannerStream = null; }
+}
+
+async function processQR(token) {
+  setStatus('scanning', '⏳ Проверка...');
+
+  const res = await api('POST', '/api/scan', { token, iin: currentUser.iin });
+
+  if (res.ok) {
+    setStatus('success', `✅ Добро пожаловать, ${res.entry.name}! Время: ${res.entry.time}`);
+    // Через 5 сек снова разрешаем сканирование
+    setTimeout(() => setStatus('scanning', '🔍 Ожидание QR-кода...'), 5000);
+  } else if (res.alreadyTime) {
+    setStatus('warn', `⚠️ Вы уже отмечены сегодня в ${res.alreadyTime}`);
+    setTimeout(() => setStatus('scanning', '🔍 Ожидание QR-кода...'), 4000);
+  } else {
+    setStatus('error', '❌ ' + (res.message || 'Ошибка'));
+    setTimeout(() => setStatus('scanning', '🔍 Ожидание QR-кода...'), 4000);
+  }
+}
+
+function setStatus(type, msg) {
+  const el = document.getElementById('scanner-status');
+  el.className = 'scanner-status status-' + type;
+  el.textContent = msg;
+}
+
+// ═══ CONNECTION ═══
+async function checkConnection() {
+  try {
+    await fetch('/api/employees');
+    document.getElementById('conn-dot').classList.remove('offline');
+    document.getElementById('conn-label').textContent = 'онлайн';
+  } catch {
+    document.getElementById('conn-dot').classList.add('offline');
+    document.getElementById('conn-label').textContent = 'нет связи';
+  }
+}
+
+// ═══ UTILS ═══
+function fmtDate(d) {
+  return [d.getDate(), d.getMonth()+1, d.getFullYear()].map((n,i)=>i<2?String(n).padStart(2,'0'):n).join('.');
+}
+
+['login-iin','login-pass'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+});
+</script>
+</body>
+</html>
